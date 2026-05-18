@@ -1,0 +1,11 @@
+{
+  "data_view": {
+    "allowHidden": false,
+    "allowNoIndex": false,
+    "fieldFormats": {},
+    "id": "all-records",
+    "name": "all-records",
+    "timeFieldName": "@timestamp",
+    "title": "logstash-*,netflow-*,httpdlog-*,aws-*,azure-*,gws-*,evtxlogs-*,plaso-*,filesystem-*,lnkfiles-*,kubernetes-*,microsoft365-*,zeek-*,appleul-*,icsnpp-*,shellbags-*,prefetch-*,registry-*,browser-*"
+  }
+}

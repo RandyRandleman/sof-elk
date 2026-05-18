@@ -1,12 +1,15 @@
 {
   "attributes": {
     "columns": [
-      "parentpath",
-      "filename",
-      "filesize"
+      "file.directory",
+      "file.name",
+      "file.size"
     ],
     "description": "",
+    "grid": {},
+    "hideChart": false,
     "hits": 0,
+    "isTextBasedQuery": false,
     "kibanaSavedObjectMeta": {
       "searchSourceJSON": "{\"filter\":[],\"highlightAll\":true,\"indexRefName\":\"kibanaSavedObjectMeta.searchSourceJSON.index\",\"query\":{\"language\":\"kuery\",\"query\":\"\"},\"version\":true}"
     },
@@ -16,11 +19,13 @@
         "desc"
       ]
     ],
+    "timeRestore": false,
     "title": "Filesystem Discovery",
     "version": 1
   },
-  "coreMigrationVersion": "7.15.0",
+  "coreMigrationVersion": "8.8.0",
   "id": "80bd16f0-51bf-11e9-8b54-fde301eff14e",
+  "managed": false,
   "namespaces": [
     "default"
   ],
@@ -31,5 +36,6 @@
       "type": "index-pattern"
     }
   ],
-  "type": "search"
+  "type": "search",
+  "typeMigrationVersion": "10.5.0"
 }

@@ -1,12 +1,24 @@
 {
   "attributes": {
     "columns": [
-      "syslog_hostname",
-      "syslog_program",
+      "log.syslog.hostname",
+      "log.syslog.appname",
       "message"
     ],
     "description": "",
+    "grid": {
+      "columns": {
+        "log.syslog.appname": {
+          "width": 140
+        },
+        "log.syslog.hostname": {
+          "width": 140
+        }
+      }
+    },
+    "hideChart": false,
     "hits": 0,
+    "isTextBasedQuery": false,
     "kibanaSavedObjectMeta": {
       "searchSourceJSON": "{\"filter\":[],\"highlightAll\":true,\"indexRefName\":\"kibanaSavedObjectMeta.searchSourceJSON.index\",\"query\":{\"language\":\"kuery\",\"query\":\"\"},\"version\":true}"
     },
@@ -16,11 +28,14 @@
         "desc"
       ]
     ],
+    "timeRestore": false,
     "title": "Syslog Discovery",
+    "usesAdHocDataView": false,
     "version": 1
   },
-  "coreMigrationVersion": "7.15.0",
+  "coreMigrationVersion": "8.8.0",
   "id": "e45686d0-3021-11e8-9faf-f77fbc81a50d",
+  "managed": false,
   "namespaces": [
     "default"
   ],
@@ -31,5 +46,6 @@
       "type": "index-pattern"
     }
   ],
-  "type": "search"
+  "type": "search",
+  "typeMigrationVersion": "10.5.0"
 }

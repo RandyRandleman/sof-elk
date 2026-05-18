@@ -1,14 +1,14 @@
 {
   "attributes": {
     "columns": [
-      "exporter",
-      "aprotocol",
-      "source_ip",
-      "source_port",
-      "destination_ip",
-      "destination_port",
-      "total_bytes",
-      "total_packets"
+      "netflow.exporter.ip",
+      "network.transport",
+      "source.ip",
+      "source.port",
+      "destination.ip",
+      "destination.port",
+      "network.bytes",
+      "network.packets"
     ],
     "description": "",
     "hits": 0,
@@ -24,8 +24,9 @@
     "title": "NetFlow Discovery",
     "version": 1
   },
-  "coreMigrationVersion": "7.15.0",
+  "coreMigrationVersion": "8.8.0",
   "id": "fa3332b0-72b0-11e8-9159-894bd7d62352",
+  "managed": false,
   "namespaces": [
     "default"
   ],
@@ -36,5 +37,6 @@
       "type": "index-pattern"
     }
   ],
-  "type": "search"
+  "type": "search",
+  "typeMigrationVersion": "10.5.0"
 }

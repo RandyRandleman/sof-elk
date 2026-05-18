@@ -1,8 +1,13 @@
 #!/bin/bash
 # SOF-ELK® Supporting script
-# (C)2018 Lewes Technology Consulting, LLC
+# (C)2025 Lewes Technology Consulting, LLC
 #
 # This script is used to prepare the VM for distribution
+# Command line options:
+#   -nodisk: do not shrink disks (useful for testing purposes to save time when
+#            compaction is not needed)
+#   -cloud: Used to prepare cloud instances for cloning/replication - skips steps
+#           not relevant to cloud environments (also forces -nodisk)
 
 if [[ -n $SSH_CONNECTION ]]; then
     echo "ERROR: This script must be run locally - Exiting."
@@ -10,11 +15,16 @@ if [[ -n $SSH_CONNECTION ]]; then
 fi
 
 DISKSHRINK=1
+CLOUDPREP=0
 # parse any command line arguments
 if [ $# -gt 0 ]; then
     while true; do
         if [ "$1" ]; then
             if [ "$1" == '-nodisk' ]; then
+                DISKSHRINK=0
+            fi
+            if [ "$1" == '-cloud' ]; then
+                CLOUDPREP=1
                 DISKSHRINK=0
             fi
             shift
@@ -34,92 +44,115 @@ if [ -s ~/distro_prep.txt ]; then
     exit 2
 fi
 
-echo "checking that we're on the correct SOF-ELK® branch"
+echo "Checking that we're on the correct SOF-ELK® branch"
 cd /usr/local/sof-elk/
 git branch
-echo "ACTION REQUIRED!  Is this the correct branch?  (Should be 'public/v*' or 'class/v*', with  all others removed.)"
+echo "ACTION REQUIRED!  Is this the correct branch?  (Should be 'public/v*' or 'class/for123/v*' with  all others removed.)"
 read
 
-curl -s -XGET 'http://localhost:9200/_cat/indices/'|sort
-echo "ACTION REQUIRED!  The data above is still stored in elasticsearch.  Press return if this is correct or Ctrl-C to quit."
+indices=$( curl -s -XGET 'http://localhost:9200/_cat/indices/' | grep -v " \.internal\| \.kibana" | sort )
+if [ ! -z "${indices}" ]; then
+    echo "ACTION REQUIRED!  The data above is still stored in elasticsearch.  Press return if this is correct or Ctrl-C to quit."
+    echo "${indices}"
+    read
+fi
+
+ingest_dir=$( find /logstash/ -mindepth 2 -print )
+if [ ! -z "${ingest_dir}" ]; then
+    echo "The following logs and subdirectories are still present in the ingest directory.  Press return if this is correct or Ctrl-C to quit."
+    echo "${ingest_dir}"
+    read
+fi
+
+echo "The following users are defined in /etc/password.  Press return if this is correct or Ctrl-C to quit."
+awk -F: '$3>=1000 && $3<65000 {print "- "$1}' /etc/passwd
 read
 
-echo "the following logs and subdirectories are still present in the ingest directory.  Press return if this is correct or Ctrl-C to quit."
-find /logstash/ -type f -print
-find /logstash/ -mindepth 2 -type d
-read
+if [ -d ~elk_user/.ssh/ ]; then
+    ssh_dir=$( find ~elk_user/.ssh/ -print )
+    if [ ! -z "${ssh_dir}" ]; then
+        echo "The following contents are in ~elk_user/.ssh/.  Press return if this is correct or Ctrl-C to quit."
+        echo "${ssh_dir}"
+        read
+    fi
+fi
 
 echo "updating local git repo clones"
 cd /usr/local/sof-elk/
-git pull --all
+SKIP_HOOK=1 git pull --all
 
 echo "removing old kernels"
-package-cleanup -y --oldkernels --count=1
-echo "cleaning yum caches"
-yum clean all --enablerepo=elk-*
-rm -rf /var/cache/yum
+RUNNING_KERNEL=$( uname -r )
+apt --yes purge $( apt list --installed | grep -Ei 'linux-image|linux-headers|linux-modules' | grep -v ${RUNNING_KERNEL} | awk -F/ '{print $1}' )
+
+echo "removing unnecessary packages"
+apt --yes autoremove
+
+echo "cleaning apt caches"
+apt-get clean
 
 echo "cleaning user home directories"
-rm -f ~root/.bash_history
-rm -f ~elk_user/.bash_history
-rm -f ~root/.python_hisory
-rm -f ~elk_user/.python_history
-rm -f ~root/.lesshst
-rm -f ~elk_user/.lesshst
-rm -rf ~root/.local
-rm -rf ~elk_user/.local
-rm -rf ~root/.cache
-rm -rf ~elk_user/.cache
-rm -rf ~root/.config/htop
-rm -rf ~elk_user/.config/htop
-rm -rf ~root/.config/gcloud/logs
-rm -rf ~elk_user/.config/gcloud/logs
-rm -rf ~root/.vim
-rm -rf ~elk_user/.vim
+for userclean in root elk_user; do
+    homedir=$( eval echo "~${userclean}" )
+    echo "${userclean} -> ${homedir}"
+    rm -rf ${homedir}/.ansible
+    rm -rf ${homedir}/.bash_history
+    rm -rf ${homedir}/.bundle
+    rm -rf ${homedir}/.cache
+    rm -rf ${homedir}/.config
+    rm -rf ${homedir}/.lesshst
+    rm -rf ${homedir}/.local
+    rm -rf ${homedir}/.python_history
+    rm -rf ${homedir}/.sudo_as_admin_successful
+    rm -rf ${homedir}/.vim
+    rm -rf ${homedir}/.viminfo
+    rm -rf ${homedir}/.vscode-server
+done
 #cat /dev/null > ~/.bash_history; history -c ; history -w; exit
 
 echo "cleaning temp directories"
 rm -rf ~elk_user/tmp/*
 
-echo "Resetting GeoIP databases to empty."
+echo "Resetting GeoIP databases to distributed versions."
+declare -A md5values
+md5values["ASN"]="c20977100c0a6c0842583ba158e906ec"
+md5values["City"]="4c60b3acf2e6782d48ce2b42979f7b98"
+md5values["Country"]="849e7667913e375bb3873f8778e8fb17"
 for GEOIPDB in ASN City Country; do
-    rm -f /usr/local/share/GeoIP/GeoLite-${GEOIPDB}.mmdb
-    cp -a /usr/local/sof-elk/supporting-scripts/geoip_bootstrap/empty-GeoLite2-${GEOIPDB}.mmdb /usr/local/share/GeoIP/GeoLite2-${GEOIPDB}.mmdb
+    file=GeoLite2-${GEOIPDB}.mmdb
+    local_path=/usr/local/share/GeoIP/${file}
+    md5=$( md5sum ${local_path} | awk '{print $1}' )
+    if [ ${md5} != ${md5values[${GEOIPDB}]} ]; then
+        echo "- ${local_path}"
+        rm -f ${local_path}
+        curl -s -L -o ${local_path} https://sof-elk.com/dist/${file}
+        chmod 644 ${local_path}
+    fi
 done
 rm -f /etc/GeoIP.conf
 rm -f /etc/cron.d/geoipupdate
 
-echo "stopping elastalert"
-systemctl stop elastalert
-echo "clearing elastalert"
-curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status' > /dev/null
-curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status_error' > /dev/null
-curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status_past' > /dev/null
-curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status_silence' > /dev/null
-curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status_status' > /dev/null
-elastalert-create-index --host 127.0.0.1 --port 9200 --no-ssl --no-auth --url-prefix "" --index "elastalert_status" --old-index "" --config /etc/sysconfig/elastalert_config.yml
+# echo "stopping domain-stats"
+# systemctl stop domain-stats
+# echo "clearing domain-stats data"
+# rm -rf /usr/local/share/domain-stats/[0-9][0-9][0-9]/
+# rm -f /usr/local/share/domain-stats/domain-stats.log
+# rm -rf /usr/local/share/domain-stats/memocache/
+# rm -rf /usr/local/share/domain-stats/__pycache__/
+# echo "reloading top 1m for domain-stats from scratch"
+# domain-stats-utils -i /usr/local/lib/python3.6/site-packages/domain_stats/data/top1m.import -nx /usr/local/share/domain-stats/
 
-echo "removing documents from the elasticsearch .kibana indexes"
-curl -s -H 'kbn-xsrd: true' -X DELETE "http://127.0.0.1:9200/.kibana*" > /dev/null
+# echo "stopping elastalert"
+# systemctl stop elastalert
+# echo "clearing elastalert"
+# curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status' > /dev/null
+# curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status_error' > /dev/null
+# curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status_past' > /dev/null
+# curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status_silence' > /dev/null
+# curl -s -XDELETE 'http://127.0.0.1:9200/elastalert_status_status' > /dev/null
+# elastalert-create-index --host 127.0.0.1 --port 9200 --no-ssl --no-auth --url-prefix "" --index "elastalert_status" --old-index "" --config /etc/sysconfig/elastalert_config.yml
 
-echo "restarting kibana and waiting for it to be ready"
-systemctl restart kibana
-
-max_wait=60
-wait_step=0
-interval=2
-until curl -s -X GET http://127.0.0.1:5601/_cluster/health > /dev/null ; do
-    wait_step=$(( ${wait_step} + ${interval} ))
-    if [ ${wait_step} -gt ${max_wait} ]; then
-        echo "ERROR: kibana not available for more than ${max_wait} seconds."
-        exit 5
-    fi
-    echo -n "."
-    sleep ${interval}
-done
-echo
-
-echo "reload kibana dashboards"
+echo "reloading kibana dashboards"
 /usr/local/sbin/load_all_dashboards.sh
 
 echo "stopping kibana"
@@ -133,28 +166,33 @@ rm -rf /var/lib/filebeat
 echo "removing elasticsearch .tasks index"
 curl -s -XDELETE 'http://localhost:9200/.tasks' > /dev/null
 
-echo "stopping network"
-systemctl stop network
-
 echo "stopping elasticsearch"
 systemctl stop elasticsearch
 
 echo "stopping logstash"
 systemctl stop logstash
 
-echo "clearing MAC address from interface"
-grep -v HWADDR /etc/sysconfig/network-scripts/ifcfg-ens33 > /tmp/tmp_ifcfg_ens
-cat /tmp/tmp_ifcfg_ens > /etc/sysconfig/network-scripts/ifcfg-ens33
-rm /tmp/tmp_ifcfg_ens
-
-echo "stopping syslog"
-systemctl stop rsyslog
-echo "clearing existing log files"
-find /var/log -type f -exec rm -f {} \;
-
 echo "clearing SSH Host Keys"
-systemctl stop sshd
+systemctl stop ssh.socket
 rm -f /etc/ssh/*key*
+
+echo "clearing cron/at content"
+systemctl stop atd
+systemctl stop cron
+rm -rf /var/spool/cron/atjobs/*
+echo "0" > /var/spool/cron/atjobs/.SEQ
+chmod 0600 /var/spool/cron/atjobs/.SEQ
+chown daemon:daemon /var/spool/cron/atjobs/.SEQ
+
+echo "clearing mail spools"
+rm -f /var/spool/mail/root
+rm -f /var/spool/mail/elk_user
+
+echo "clearing systemd journal and regular log files"
+systemctl stop systemd-journald.service
+systemctl stop systemd-journald.socket
+rm -rf /var/log/journal/*
+find /var/log/ -type f -exec rm -rf {} \;
 
 echo "clearing /tmp/"
 rm -rf /tmp/*
@@ -164,7 +202,6 @@ if [ $DISKSHRINK -eq 1 ]; then
     echo "remove any snapshots that already exist and press Return"
     read
 
-    # we don't use swap any more
     echo "zeroize swap:"
     swapoff -a
     for swappart in $( fdisk -l | grep swap | awk '{print $2}' | sed -e 's/:$//' ); do
@@ -179,6 +216,14 @@ if [ $DISKSHRINK -eq 1 ]; then
     done
 fi
 
-echo "updating /etc/issue file for boot message"
-cat /etc/issue.prep | sed -e "s/<%REVNO%>/$revdate/" > /etc/issue
-rm -f /etc/issue.stock
+if [ $CLOUDPREP -eq 0 ]; then
+    read -p "Set the pre-login banner version for distribution? (Y/N)" set_distro_version
+    if [ ${set_distro_version} == "Y" ]; then
+        echo "updating /etc/issue file for boot message"
+        cat /etc/issue.prep | sed -e "s/<%REVNO%>/$revdate/" > /etc/issue
+    fi
+fi
+
+echo "preparing for new auto-generated machine id and random seed"
+truncate -s 0 /etc/machine-id /var/lib/dbus/machine-id
+rm -f /var/lib/systemd/random-seed

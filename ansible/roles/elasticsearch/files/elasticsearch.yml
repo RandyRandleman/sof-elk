@@ -77,8 +77,10 @@ path.logs: /var/log/elasticsearch
 #
 # ---------------------------------- Various -----------------------------------
 #
-# Require explicit names when deleting indices:
+# Allow wildcard deletion of indices:
 #
-#action.destructive_requires_name: true
-xpack.ilm.enabled: false
+action.destructive_requires_name: false
+
 xpack.security.enabled: false
+xpack.security.http.ssl.enabled: false
+xpack.security.transport.ssl.enabled: false

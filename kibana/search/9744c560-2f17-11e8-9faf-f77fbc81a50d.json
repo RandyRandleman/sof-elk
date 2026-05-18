@@ -1,11 +1,11 @@
 {
   "attributes": {
     "columns": [
-      "source_ip",
-      "request_method",
-      "hostname",
-      "request",
-      "response_code"
+      "source.ip",
+      "http.request.method",
+      "url.domain",
+      "url.path",
+      "http.response.status_code"
     ],
     "description": "",
     "hits": 0,
@@ -21,8 +21,9 @@
     "title": "HTTPD Discovery",
     "version": 1
   },
-  "coreMigrationVersion": "7.15.0",
+  "coreMigrationVersion": "8.8.0",
   "id": "9744c560-2f17-11e8-9faf-f77fbc81a50d",
+  "managed": false,
   "namespaces": [
     "default"
   ],
@@ -33,5 +34,6 @@
       "type": "index-pattern"
     }
   ],
-  "type": "search"
+  "type": "search",
+  "typeMigrationVersion": "10.5.0"
 }

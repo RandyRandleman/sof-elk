@@ -1,69 +1,69 @@
 ---
+# Ansible file supporting the build of a SOF-ELK(R) standalone system
+# (C)2025 Lewes Technology Consulting, LLC
+
 - name: Install Elasticsearch
-  yum:
-    name: elasticsearch
+  ansible.builtin.apt:
+    name: elasticsearch={{ elastic_stack_version }}
     state: present
-  tags: sof-elk_elasticsearch
+  tags: elasticsearch
 
-- name: Enable Elasticsearch service
-  systemd:
+- name: Hold Elasticsearch
+  ansible.builtin.dpkg_selections:
     name: elasticsearch
-    enabled: yes
-  tags: sof-elk_elasticsearch
+    selection: hold
+  tags: elasticsearch
 
-- name: Automatically determine Elasticsearch JVM options
-  copy:
-    src: 'elasticsearch-systemd-pre-exec'
-    dest: '/usr/share/elasticsearch/bin/elasticsearch-systemd-pre-exec'
-    owner: root
-    group: root
+- name: Set permissions on Elasticsearch data directory
+  ansible.builtin.file:
+    path: /var/lib/elasticsearch
+    state: directory
     mode: 0755
-  notify: restart elasticsearch
-  tags: sof-elk_elasticsearch
-
-- name: Modify Elasticsearch systemd startup
-  lineinfile:
-    dest: /etc/systemd/system/multi-user.target.wants/elasticsearch.service
-    regexp: 'ExecStartPre=/usr/share/elasticsearch/bin/elasticsearch-systemd-pre-exec'
-    line: 'ExecStartPre=/usr/share/elasticsearch/bin/elasticsearch-systemd-pre-exec'
-    insertbefore: '^ExecStart='
-    firstmatch: yes
-    state: present
-  notify: systemd daemon-reload
-  tags: sof-elk_elasticsearch
+    owner: elasticsearch
+    group: elasticsearch
+  tags: elasticsearch
 
 - name: Create Elasticsearch systemd override directory
-  file:
+  ansible.builtin.file:
     dest: '/etc/systemd/system/elasticsearch.service.d'
     state: directory
+    mode: 0755
     owner: root
     group: root
-    mode: 0755
-  notify: restart elasticsearch
-  tags: sof-elk_elasticsearch
+  tags: elasticsearch
 
 - name: Override Elasticsearch systemd limits
-  copy:
+  ansible.builtin.copy:
     src: 'systemd_override.conf'
     dest: '/etc/systemd/system/elasticsearch.service.d/override.conf'
     owner: root
     group: root
     mode: 0644
-  notify: restart elasticsearch
-  tags: sof-elk_elasticsearch
+  register: elasticsearch_systemd_config
+  tags: elasticsearch
 
 - name: Configure Elasticsearch
-  copy:
+  ansible.builtin.copy:
     src: 'elasticsearch.yml'
     dest: '/etc/elasticsearch/elasticsearch.yml'
     owner: root
     group: elasticsearch
     mode: 0660
-  notify: restart elasticsearch
-  tags: sof-elk_elasticsearch
+  register: elasticsearch_config
+  tags: elasticsearch
 
-- name: Start Elasticsearch service
-  systemd:
+- name: Start and Enable Elasticsearch service
+  ansible.builtin.systemd_service:
+    daemon_reload: true
     name: elasticsearch
+    enabled: true
     state: started
-  tags: sof-elk_elasticsearch
+  register: enablestart_elasticsearch
+  tags: elasticsearch
+
+- name: Restart Elasticsearch
+  ansible.builtin.systemd_service:
+    name: elasticsearch
+    state: restarted
+  when: (not enablestart_elasticsearch) and (elasticsearch_systemd_config.changed or elasticsearch-config.changed)
+  tags: elasticsearch

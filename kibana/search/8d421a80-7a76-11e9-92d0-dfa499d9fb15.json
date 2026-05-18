@@ -1,13 +1,16 @@
 {
   "attributes": {
     "columns": [
-      "origin.filename",
-      "origin.modified",
-      "target.absolutepath",
-      "target.modified"
+      "file.path",
+      "file.mtime",
+      "file.target.absolute_path",
+      "file.target.mtime"
     ],
     "description": "",
+    "grid": {},
+    "hideChart": false,
     "hits": 0,
+    "isTextBasedQuery": false,
     "kibanaSavedObjectMeta": {
       "searchSourceJSON": "{\"filter\":[],\"highlightAll\":true,\"indexRefName\":\"kibanaSavedObjectMeta.searchSourceJSON.index\",\"query\":{\"language\":\"kuery\",\"query\":\"\"},\"version\":true}"
     },
@@ -17,11 +20,13 @@
         "desc"
       ]
     ],
+    "timeRestore": false,
     "title": "LNKfile Discovery",
     "version": 1
   },
-  "coreMigrationVersion": "7.15.0",
+  "coreMigrationVersion": "8.8.0",
   "id": "8d421a80-7a76-11e9-92d0-dfa499d9fb15",
+  "managed": false,
   "namespaces": [
     "default"
   ],
@@ -32,5 +37,6 @@
       "type": "index-pattern"
     }
   ],
-  "type": "search"
+  "type": "search",
+  "typeMigrationVersion": "10.5.0"
 }

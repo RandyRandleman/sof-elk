@@ -1,49 +1,53 @@
 ---
-base_yum_packages:
-  - GeoIP
-  - geoipupdate
+# Ansible file supporting the build of a SOF-ELK(R) standalone system
+# (C)2025 Lewes Technology Consulting, LLC
+
+base_apt_packages:
+  - at
   - bc
-  - bind-utils
+  - bind9-dnsutils
+  - btop
   - bzip2
+  - chrony
   - cifs-utils
-  - deltarpm
-  - exfat-utils
+  - console-data
+  - cron
+  - curl
+  - eject
+  - exfat-fuse
+  - file
+  - firewalld
   - gcc
+  - geoip-bin
+  - geoipupdate
   - git
+  - gpg
   - htop
-  - htop
-  - java-1.8.0-openjdk
-  - java-1.8.0-openjdk-devel
   - jq
-  - libffi-devel
+  - locate
+  - logrotate
   - lsof
-  - mlocate
   - net-tools
   - nfdump
-  - open-vm-tools
   - p7zip
   - psmisc
-  - python-devel
-  - python2-pip
-  - python-requests
-  - python-six
-  - python-firewall
-  - python3
-  - python3-devel
+  - python3-dev
+  - python3-elasticsearch
   - python3-pip
-  - python36-six
-  - rpmdevtools
+  - rsync
+  - screen
   - tcpdump
+  - tree
   - unzip
-  - vim-enhanced
-  - wget
+  - vim
+  - virt-what
   - whois
-  - yum-plugin-post-transaction-actions
-  - yum-utils
-  - firewalld
 
-vmware_yum_packages:
+vmware_apt_packages:
   - open-vm-tools
 
-base_pip_modules:
-  - elasticsearch
+revision_string: "<%REVNO%>"
+
+arch_common_name:
+  aarch64: "arm64"
+  x86_64: "x64"
