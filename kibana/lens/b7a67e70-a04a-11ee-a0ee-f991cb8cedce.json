@@ -5,6 +5,7 @@
       "adHocDataViews": {},
       "datasourceStates": {
         "formBased": {
+          "currentIndexPatternId": "netflow",
           "layers": {
             "4bbeecd6-ebd9-4f1a-95db-9e0b2ad2bf06": {
               "columnOrder": [
@@ -47,10 +48,16 @@
                   "label": "Volume",
                   "operationType": "sum",
                   "params": {
-                    "emptyAsNull": true
+                    "emptyAsNull": true,
+                    "format": {
+                      "id": "bytes",
+                      "params": {
+                        "decimals": 2
+                      }
+                    }
                   },
                   "scale": "ratio",
-                  "sourceField": "network.bytes_vis"
+                  "sourceField": "network.bytes"
                 },
                 "c4e28065-a108-4551-bdf4-f7babad037da": {
                   "customLabel": true,
@@ -59,7 +66,14 @@
                   "label": "Packets",
                   "operationType": "sum",
                   "params": {
-                    "emptyAsNull": true
+                    "emptyAsNull": true,
+                    "format": {
+                      "id": "number",
+                      "params": {
+                        "compact": true,
+                        "decimals": 2
+                      }
+                    }
                   },
                   "scale": "ratio",
                   "sourceField": "network.packets"
@@ -71,21 +85,37 @@
                   "label": "Flows",
                   "operationType": "sum",
                   "params": {
-                    "emptyAsNull": true
+                    "emptyAsNull": true,
+                    "format": {
+                      "id": "number",
+                      "params": {
+                        "compact": true,
+                        "decimals": 2
+                      }
+                    }
                   },
                   "scale": "ratio",
                   "sourceField": "netflow.delta_flow_count"
                 }
               },
               "ignoreGlobalFilters": false,
-              "incompleteColumns": {}
+              "incompleteColumns": {},
+              "indexPatternId": "netflow"
             }
           }
         },
         "indexpattern": {
+          "currentIndexPatternId": "netflow",
           "layers": {}
         },
         "textBased": {
+          "indexPatternRefs": [
+            {
+              "id": "netflow",
+              "timeField": "@timestamp",
+              "title": "netflow-*"
+            }
+          ],
           "layers": {}
         }
       },
@@ -111,7 +141,8 @@
           },
           {
             "alignment": "left",
-            "columnId": "29d1a6a1-a0a3-4049-9a9a-c92891e1c362"
+            "columnId": "29d1a6a1-a0a3-4049-9a9a-c92891e1c362",
+            "oneClickFilter": true
           }
         ],
         "headerRowHeight": "single",
@@ -125,6 +156,7 @@
       }
     },
     "title": "NetFlow Statistics by Source AS",
+    "version": 2,
     "visualizationType": "lnsDatatable"
   },
   "coreMigrationVersion": "8.8.0",
@@ -141,5 +173,5 @@
     }
   ],
   "type": "lens",
-  "typeMigrationVersion": "8.9.0"
+  "typeMigrationVersion": "10.1.0"
 }

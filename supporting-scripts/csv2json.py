@@ -27,6 +27,7 @@ import json
 import argparse
 import re
 import sys
+import contextlib
 
 # EZ Tools sometimes pack 50+ KB into a single CSV field (PECmd FilesLoaded,
 # RECmd ValueData on large registry values). Python's default field_size_limit
@@ -37,16 +38,29 @@ csv.field_size_limit(10 * 1024 * 1024)
 def detect_encoding(filename):
     """Sniff the first bytes of the file to determine encoding.
 
-    Returns one of: 'utf-8-sig', 'utf-16', or 'utf-8'. The 'utf-16' codec
-    handles both BE (FE FF) and LE (FF FE) BOMs.
+    Returns one of: 'utf-8-sig', 'utf-16', 'utf-8', or 'cp1252'. The 'utf-16'
+    codec handles both BE (FE FF) and LE (FF FE) BOMs.
+
+    cp1252 fallback: NirSoft tools (BrowsingHistoryView, etc.) and many other
+    Windows utilities default to writing CSV in the system ANSI code page,
+    which is cp1252 on en-US Windows installs. Without this fallback we'd
+    read those files as utf-8 + errors='replace' and silently replace bytes
+    like 0xA0 (non-breaking space in cp1252) with U+FFFD.
     """
     with open(filename, "rb") as f:
-        head = f.read(4)
+        head = f.read(4096)
     if head.startswith(b"\xef\xbb\xbf"):
         return "utf-8-sig"
     if head.startswith(b"\xff\xfe") or head.startswith(b"\xfe\xff"):
         return "utf-16"
-    return "utf-8"
+    try:
+        head.decode("utf-8")
+        return "utf-8"
+    except UnicodeDecodeError:
+        # First chunk has bytes that aren't valid utf-8. cp1252 maps every
+        # byte to *something*, so it always decodes — accept that as the
+        # best guess for Windows-origin CSV.
+        return "cp1252"
 
 
 def strip_nuls(line_iterator):
@@ -113,7 +127,9 @@ def remove_empty_fields(obj):
         return obj
 
 
-def process_csv_to_json(csv_filename, json_filename, tags, encoding=None, preserve_case=False):
+def process_csv_to_json(
+    csv_filename, json_filename, tags, encoding=None, preserve_case=False
+):
     """Convert CSV file to JSON."""
     if encoding is None:
         encoding = detect_encoding(csv_filename)
@@ -122,8 +138,9 @@ def process_csv_to_json(csv_filename, json_filename, tags, encoding=None, preser
         # errors="replace" is a safety net so a single mangled byte in a
         # 100 MB forensic CSV doesn't abort the whole conversion. The bad
         # bytes become U+FFFD and the rest of the row still ingests.
-        with open(csv_filename, "r", encoding=encoding, errors="replace") as csvfile, \
-             open(json_filename, "w") as jsonfile:
+        with open(
+            csv_filename, "r", encoding=encoding, errors="replace"
+        ) as csvfile, open(json_filename, "w") as jsonfile:
 
             cleaned = strip_nuls(csvfile)
             reader = csv.DictReader(cleaned)
@@ -131,17 +148,24 @@ def process_csv_to_json(csv_filename, json_filename, tags, encoding=None, preser
 
             for row in reader:
                 # Guard against None keys (which can happen when EZ Tools
-                # writes a trailing comma producing an extra unnamed column)
+                # writes a trailing comma producing an extra unnamed column).
+                # This is kind of absurd.  Tools that output CSV should handle
+                # this instead of requiring bespoke postprocessing hacks.
                 newrow = {
                     normalize_field_name(k, preserve_case): convert_value(v)
-                    for k, v in row.items() if k
+                    for k, v in row.items()
+                    if k
                 }
                 newrow = remove_empty_fields(newrow)
 
                 if tags is not None:
                     if "tags" in newrow:
                         # just split on spaces for now - will adjust in future if data requires it
-                        newrow["tags"] = newrow["tags"].split(" ") if isinstance(newrow["tags"], str) else list(newrow["tags"])
+                        newrow["tags"] = (
+                            newrow["tags"].split(" ")
+                            if isinstance(newrow["tags"], str)
+                            else list(newrow["tags"])
+                        )
                     else:
                         newrow["tags"] = []
 
@@ -160,6 +184,30 @@ def process_csv_to_json(csv_filename, json_filename, tags, encoding=None, preser
     except FileNotFoundError:
         sys.stderr.write(f"ERROR: File '{csv_filename}' not found.\n")
         sys.exit(1)
+
+    try:
+        if json_filename == "-":
+            cm = contextlib.nullcontext(sys.stdout)
+        else:
+            cm = open(json_filename, "w", encoding="utf-8")
+
+        with cm as jsonfile:
+            for row in rows:
+                newrow = {
+                    normalize_field_name(k): convert_value(v)
+                    for k, v in row.items()
+                    if k is not None
+                }
+                newrow = remove_empty_fields(newrow)
+
+                if "tags" in newrow:
+                    # just split on spaces for now - will adjust in future if data requires it
+                    newrow["tags"] = str(newrow["tags"]).split(" ")
+                elif tags is not None:
+                    newrow["tags"].extend(tags)
+
+                json.dump(newrow, jsonfile)
+                jsonfile.write("\n")
     except Exception as e:
         sys.stderr.write(f"ERROR: An unexpected error occurred: {e}.\n")
         sys.exit(1)
@@ -170,20 +218,20 @@ if __name__ == "__main__":
         description="Convert a CSV file (Eric Zimmerman forensic tools, etc.) to one-JSON-per-line."
     )
     parser.add_argument(
-        "-r", "--read", dest="infile", help="CSV input file to process", required=True
+        "-r", "--read", dest="infile", help="CSV input file to process.", required=True
     )
     parser.add_argument(
         "-w",
         "--write",
         dest="outfile",
-        help="JSON output file to create",
+        help='JSON output file to create.  Use "-" for stdout.',
         required=True,
     )
     parser.add_argument(
         "-t",
         "--tag",
         dest="tags",
-        help='Optional string to add to "tags" field - can be used multiple times',
+        help='Optional string to add to "tags" field.  Can be used multiple times.',
         action="append",
     )
     parser.add_argument(
@@ -191,7 +239,7 @@ if __name__ == "__main__":
         "--encoding",
         dest="encoding",
         help="Force input encoding (e.g., utf-8, utf-8-sig, utf-16, latin-1). "
-             "Auto-detected from BOM by default; specify only if auto-detection fails.",
+        "Auto-detected from BOM by default; specify only if auto-detection fails.",
     )
     parser.add_argument(
         "-p",
@@ -199,12 +247,14 @@ if __name__ == "__main__":
         dest="preserve_case",
         action="store_true",
         help="Keep original field-name casing instead of lowercasing. "
-             "Use this when feeding the upstream SOF-ELK KAPE parsers "
-             "(6501-kape_mftecmd, 6503-kape_lecmd, 6504-kape_evtxecmd) which "
-             "expect EZ Tools' native PascalCase keys (BagPath, FileName, "
-             "TimeCreated, etc.). Default is lowercase for the newer "
-             "shellbags/prefetch/registry/browser parsers.",
+        "Use this when feeding the upstream SOF-ELK KAPE parsers "
+        "(6501-kape_mftecmd, 6503-kape_lecmd, 6504-kape_evtxecmd) which "
+        "expect EZ Tools' native PascalCase keys (BagPath, FileName, "
+        "TimeCreated, etc.). Default is lowercase for the newer "
+        "shellbags/prefetch/registry/browser parsers.",
     )
     args = parser.parse_args()
 
-    process_csv_to_json(args.infile, args.outfile, args.tags, args.encoding, args.preserve_case)
+    process_csv_to_json(
+        args.infile, args.outfile, args.tags, args.encoding, args.preserve_case
+    )

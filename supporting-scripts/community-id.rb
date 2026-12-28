@@ -1,5 +1,5 @@
 # SOF-ELK® Supporting script
-# (C)2025 Lewes Technology Consulting, LLC
+# (C)2026 Lewes Technology Consulting, LLC
 #
 # This script generates a community-id value from supplied source/dest IPs, source/dest ports, and layer 4 protocol
 
@@ -24,7 +24,7 @@ ICMP4_MAP = {
   15 => 16,
   # Info Reply => Info Req
   16 => 15,
-  # Rtr solicitation => Rtr Adverstisement
+  # Rtr solicitation => Rtr Advertisement
   10 => 9,
   # Mask => Mask reply
   17 => 18,
@@ -61,10 +61,6 @@ ICMP6_MAP = {
 
 VERSION = '1:'
 
-def bin_to_hex(s)
-  s.each_byte.map { |b| b.to_s(16).rjust(2, '0') }.join(':')
-end
-
 def register(params)
   @comm_id_seed = params.fetch("community_id_seed", "0").to_i
   @source_ip = params.fetch("source_ip_field", "[source][ip]")
@@ -73,15 +69,10 @@ def register(params)
   @dest_port = params.fetch("dest_port_field", "[destination][port]")
   @protocol = params.fetch("protocol_field", "[network][iana_number]")
 
-  @target_field = params["target_field"]
+  @target_field = params.fetch("target_field")
 end
 
 def filter(event)
-  if @target_field.nil?
-    event.tag("community_id_target_field_not_set")
-    return [event]
-  end
-
   # Tag and quit if any fields aren't present
   [@source_ip, @source_port, @dest_ip, @dest_port, @protocol].each do |field|
     if event.get(field).nil?
@@ -91,11 +82,11 @@ def filter(event)
   end
 
   # Retreive the fields
-  src_ip = event.get("#{@source_ip}")
-  src_p = event.get("#{@source_port}").to_i
-  dst_ip = event.get("#{@dest_ip}")
-  dst_p = event.get("#{@dest_port}").to_i
-  protocol = event.get("#{@protocol}").to_i
+  src_ip = event.get(@source_ip)
+  src_p = event.get(@source_port).to_i
+  dst_ip = event.get(@dest_ip)
+  dst_p = event.get(@dest_port).to_i
+  protocol = event.get(@protocol).to_i
 
   # Parse to sockaddr_in struct bytestring
   src = Socket.sockaddr_in(src_p, src_ip)
@@ -156,15 +147,13 @@ def filter(event)
   hash.update(sport) # 2 bytes for port
   hash.update(dport) # 2 bytes for port
 
-  comm_id = nil
   comm_id = VERSION + Base64.strict_encode64(hash.digest)
 
-  event.set("#{@target_field}", comm_id)
+  event.set(@target_field, comm_id)
   return [event]
 end
 
 ### Validation Tests
-
 test "when proto is tcpv4" do
   parameters {{ "source_ip_field" => "src_ip", "dest_ip_field" => "dst_ip", "source_port_field" => "src_port", "dest_port_field" => "dst_port", "protocol_field" => "protocol", "target_field" => "community_id" }}
   in_event {{ "dst_ip" => "66.35.250.204", "src_ip" => "128.232.110.120", "dst_port" => 80, "src_port" => 34855, "protocol" => 6 }}

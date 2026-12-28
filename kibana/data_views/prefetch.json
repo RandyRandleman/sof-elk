@@ -1,8 +1,15 @@
 {
   "data_view": {
     "allowHidden": false,
-    "allowNoIndex": false,
-    "fieldFormats": {},
+    "allowNoIndex": true,
+    "fieldFormats": {
+      "@timestamp": {
+        "id": "date",
+        "params": {
+          "pattern": "YYYY-MM-DD HH:mm:ss.SSS\\Z"
+        }
+      }
+    },
     "id": "prefetch",
     "name": "prefetch-*",
     "timeFieldName": "@timestamp",
